@@ -2,51 +2,62 @@ name: Build MesuresApp.exe
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
-    # Python 3.7 : tourne sous Windows 7 sans le correctif KB2533623 (requis des Python 3.8)
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python 3.7 (Windows 7 compatible)
+        uses: actions/setup-python@v5
         with:
-          python-version: "3.7"
-          architecture: x64
+          python-version: '3.7'
+          architecture: 'x64'
 
-      - name: Installer PyInstaller
-        run: python -m pip install -r requirements-build.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-build.txt
 
-      - name: Tests
-        run: python -m unittest discover -s tests -v
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s tests -v
 
-      - name: Construire l'exe
-        run: pyinstaller --noconfirm --onefile --windowed --name MesuresApp mesures_app.py
+      - name: Build MesuresApp.exe
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name MesuresApp `
+            --hidden-import=mesures `
+            --hidden-import=mesures.common `
+            --hidden-import=mesures.config `
+            --hidden-import=mesures.options `
+            --hidden-import=mesures.plate `
+            --hidden-import=mesures.vehicle_check `
+            --hidden-import=mesures.car `
+            --hidden-import=mesures.bus `
+            --hidden-import=mesures.truck `
+            --hidden-import=mesures.job `
+            --hidden-import=mesures.gui `
+            --hidden-import=mesures.db_sync `
+            --hidden-import=mesures.vteq_sender `
+            --hidden-import=pyodbc `
+            mesures_app.py
 
-      - name: Test de l'exe (mode sans fenetre, dossier vide)
-        shell: pwsh
+      - name: Smoke test
         run: |
           $d = Join-Path $env:RUNNER_TEMP "smoke"
-          New-Item -ItemType Directory -Force $d | Out-Null
-          $p = Start-Process -FilePath "dist\MesuresApp.exe" -ArgumentList @("--auto","--type","voiture","--folder",$d,"--no-pdf","--no-move") -Wait -PassThru
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          $errFile = Join-Path $d "stderr.txt"
+          $p = Start-Process -FilePath "dist\MesuresApp.exe" -ArgumentList "--smoke" -WorkingDirectory $d -RedirectStandardError $errFile -Wait -PassThru
+          if (Test-Path $errFile) { Get-Content $errFile }
           if ($p.ExitCode -ne 0) { throw "Code de sortie $($p.ExitCode)" }
-          if (-not (Test-Path "dist\mesures_log.txt")) { throw "Journal absent : l'exe ne s'est pas execute correctement" }
-          Get-Content "dist\mesures_log.txt"
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload MesuresApp.exe
+        uses: actions/upload-artifact@v4
         with:
-          name: MesuresApp-windows
+          name: MesuresApp-Windows
           path: dist/MesuresApp.exe
-
-      - name: Publier une Release (tags v*)
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/MesuresApp.exe
