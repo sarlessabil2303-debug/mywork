@@ -25,8 +25,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Callable, Dict, List, Optional
-
+from mesures.db_sync import sync_measures_to_db
 Log = Callable[[str], None]
+from .db_sync import sync_measures_to_db
+from .vteq_sender import push_to_vteq_client
 
 MODE_ESSENCE = "ESSENCE"
 MODE_GAZOLE = "GAZOLE"
@@ -815,7 +817,28 @@ def run_job(opt: JobOptions, log: Log) -> bool:
                 if opt.do_print:
                     print_pdf(pdf, max(1, int(opt.copies)),
                               find_sumatra(opt.sumatra, opt.app_dir, folder), log)
-
+        # إرسال نسخة من القياسات والأوزان مباشرة إلى قاعدة البيانات SYSCTA
+        M_sync = Measures(folder)
+        if M_sync.mat:
+            log("Synchronisation vers la base de donnees SYSCTA...")
+            sync_measures_to_db(
+                M_sync.mat,
+                {"F": M_sync.F, "R": M_sync.R, "S": M_sync.S, "G": M_sync.G, "O": M_sync.O},
+                log,
+            )
+        M_sync = Measures(folder)
+        if M_sync.mat:
+            files_dict = {
+                "F": M_sync.F,
+                "R": M_sync.R,
+                "S": M_sync.S,
+                "G": M_sync.G,
+                "O": M_sync.O,
+            }
+            log("Synchronisation vers SYSCTA...")
+            n_ligne = sync_measures_to_db(M_sync.mat, files_dict, log)
+            log("Envoi vers VTEQ Client...")
+            push_to_vteq_client(M_sync.mat, files_dict, log, line_id=n_ligne)
         if opt.move_files:
             log("Deplacement des fichiers de mesures vers " + opt.dest)
             move_measure_files(folder, opt.dest, move_ext, log)
