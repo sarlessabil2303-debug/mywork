@@ -5,7 +5,6 @@ db_sync.py - إرسال القياسات والأوزان إلى قاعدة بي
 from __future__ import annotations
 
 import configparser
-import os
 import re
 from typing import Callable, Dict, Optional
 
