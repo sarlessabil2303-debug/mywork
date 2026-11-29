@@ -27,8 +27,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Callable, Dict, List, Optional
 from mesures.db_sync import sync_measures_to_db
 Log = Callable[[str], None]
-from .db_sync import sync_measures_to_db
-from .vteq_sender import push_to_vteq_client
+from mesures.db_sync import sync_measures_to_db
+from mesures.vteq_sender import push_to_vteq_client
 
 MODE_ESSENCE = "ESSENCE"
 MODE_GAZOLE = "GAZOLE"
